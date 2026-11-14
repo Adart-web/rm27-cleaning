@@ -18,9 +18,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Aos sábados, também coloca na fila a confirmação das visitas fixas da semana seguinte
+  // Às quartas, deixa na fila (prontas para a dona enviar quando quiser) as confirmações das visitas
+  // fixas da semana seguinte. Aos sábados roda de novo só para pegar o que faltou (não duplica).
   let confirmacoes = null;
-  if (diaSemana(hojeOrlando()) === 6) {
+  const diaHoje = diaSemana(hojeOrlando());
+  if (diaHoje === 3 || diaHoje === 6) {
     try {
       confirmacoes = await gerarConfirmacoes(inicioProximaSemana());
     } catch (e: unknown) {
