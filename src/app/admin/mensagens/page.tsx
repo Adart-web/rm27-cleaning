@@ -44,8 +44,21 @@ function formatarQuando(iso: string): string {
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    timeZone: "America/Sao_Paulo",
+    timeZone: "America/New_York", // horário de Orlando
   });
+}
+
+// "Hoje", "Ontem" ou "Qui 19/11" (dia no horário de Orlando)
+function rotuloDia(iso: string): string {
+  const dia = partesOrlando(iso).data;
+  const hoje = hojeOrlando();
+  if (dia === hoje) return "Hoje";
+  if (dia === addDias(hoje, -1)) return "Ontem";
+  return `${DIA_CURTO[diaSemana(dia)]} ${formatarDataCurta(dia)}`;
+}
+
+function horaCurta(iso: string): string {
+  return minParaHora12(partesOrlando(iso).min);
 }
 
 function telBonito(t: string): string {
@@ -71,6 +84,9 @@ export default function MensagensPage() {
   }
 
   const [copiado, setCopiado] = useState<string | null>(null);
+  // lista de Enviadas: compacta, mostra os últimos dias e abre o texto só ao tocar
+  const [diasEnviadas, setDiasEnviadas] = useState(7);
+  const [expandida, setExpandida] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     const { data, error } = await supabase
@@ -129,6 +145,18 @@ export default function MensagensPage() {
   const enviadas = msgs.filter((m) => m.status === "enviada");
   const visiveis = aba === "pendentes" ? pendentes : enviadas;
 
+  const limiteEnviadas = addDias(hojeOrlando(), -diasEnviadas);
+  const quandoEnviou = (m: Mensagem) => m.enviada_em ?? m.created_at;
+  const enviadasRecentes = enviadas.filter((m) => partesOrlando(quandoEnviou(m)).data >= limiteEnviadas);
+  const maisAntigas = enviadas.length - enviadasRecentes.length;
+  const gruposEnviadas: { dia: string; itens: Mensagem[] }[] = [];
+  for (const m of enviadasRecentes) {
+    const dia = rotuloDia(quandoEnviou(m));
+    const ultimo = gruposEnviadas[gruposEnviadas.length - 1];
+    if (ultimo && ultimo.dia === dia) ultimo.itens.push(m);
+    else gruposEnviadas.push({ dia, itens: [m] });
+  }
+
   return (
     <div className="max-w-3xl mx-auto flex flex-col gap-5">
       <div className="flex flex-col gap-1">
@@ -186,7 +214,59 @@ export default function MensagensPage() {
       )}
 
       <div className="flex flex-col gap-3">
-        {(aba === "confirmacoes" ? [] : visiveis).map((m) => (
+        {aba === "enviadas" && (
+          <>
+            {gruposEnviadas.map((g) => (
+              <div key={g.dia} className="flex flex-col gap-2">
+                <h2 className="text-sm font-semibold text-[#5B6573] mt-2">{g.dia}</h2>
+                {g.itens.map((m) => {
+                  const aberta = expandida === m.id;
+                  return (
+                    <div key={m.id} className="bg-white border border-[#E6EAF2] rounded-2xl overflow-hidden">
+                      <button
+                        onClick={() => setExpandida(aberta ? null : m.id)}
+                        aria-expanded={aberta}
+                        className="w-full min-h-[52px] px-4 py-2 flex items-center justify-between gap-3 text-left"
+                      >
+                        <span className="flex flex-col min-w-0">
+                          <span className="font-semibold truncate">{m.nome || "Cliente"}</span>
+                          <span className="text-xs text-[#5B6573]">{horaCurta(quandoEnviou(m))}</span>
+                        </span>
+                        <span className={`shrink-0 text-xs font-semibold px-3 py-1 rounded-full ${TIPO_COR[m.tipo]}`}>
+                          {TIPO_LABEL[m.tipo]}
+                        </span>
+                      </button>
+                      {aberta && (
+                        <div className="px-4 pb-4 flex flex-col gap-3 border-t border-[#EEF1F7] pt-3">
+                          <span className="text-sm text-[#5B6573]">{telBonito(m.telefone)}</span>
+                          <p className="whitespace-pre-wrap text-sm bg-[#FBFCFF] border border-[#E6EAF2] rounded-xl px-4 py-3">
+                            {m.texto}
+                          </p>
+                          <button
+                            onClick={() => mudarStatus(m.id, "pendente")}
+                            className="self-start min-h-[44px] px-4 rounded-full border border-[#E6EAF2] bg-white text-sm font-semibold"
+                          >
+                            Voltar para a fila
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+            {maisAntigas > 0 && (
+              <button
+                onClick={() => setDiasEnviadas((d) => d + 14)}
+                className="min-h-[48px] rounded-full border border-[#E6EAF2] bg-white text-sm font-semibold text-[#4B34A8]"
+              >
+                Mostrar mais antigas ({maisAntigas})
+              </button>
+            )}
+          </>
+        )}
+
+        {(aba === "pendentes" ? pendentes : []).map((m) => (
           <div
             key={m.id}
             className="bg-white border border-[#E6EAF2] rounded-2xl p-4 flex flex-col gap-3"
