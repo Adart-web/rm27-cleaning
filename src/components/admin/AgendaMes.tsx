@@ -15,6 +15,7 @@ import {
 } from "@/lib/agenda";
 import { telParaSms } from "@/lib/mensagensTextos";
 import AvulsoForm from "@/components/admin/AvulsoForm";
+import ExtraForm from "@/components/admin/ExtraForm";
 
 // ---------- tipos ----------
 
@@ -133,6 +134,7 @@ export default function AgendaMes({
   const [erro, setErro] = useState<string | null>(null);
   const [diaSel, setDiaSel] = useState<string | null>(null);
   const [formAvulso, setFormAvulso] = useState<string | null>(null);
+  const [formExtra, setFormExtra] = useState<string | null>(null);
 
   // abre o painel de um dia quando a página pede (ex.: depois de bloquear um dia com visitas)
   useEffect(() => {
@@ -250,6 +252,10 @@ export default function AgendaMes({
     setMes(d.toISOString().slice(0, 7));
   }
 
+  // soma só das visitas do mês mostrado (sem as dias de outros meses que aparecem na grade)
+  const doMesVisitas = visitas.filter((v) => v.data.slice(0, 7) === mes);
+  const totalMes = doMesVisitas.reduce((s, v) => s + (v.valor ?? 0), 0);
+
   const [anoNum, mesNum] = mes.split("-").map(Number);
   const ehMesAtual = mes === hoje.slice(0, 7);
 
@@ -270,6 +276,9 @@ export default function AgendaMes({
         </button>
         <div className="flex-1 min-w-[140px] text-center font-semibold text-lg">
           {MESES[mesNum - 1]} {anoNum}
+          <span className="block text-xs font-normal text-[#5B6573]">
+            {doMesVisitas.length} {doMesVisitas.length === 1 ? "visita" : "visitas"} · ${totalMes.toLocaleString("en-US")}
+          </span>
         </div>
         <button
           onClick={() => mudarMes(1)}
@@ -371,8 +380,13 @@ export default function AgendaMes({
           onFechar={() => setDiaSel(null)}
           onBloquear={() => onBloquear(diaSel)}
           onNovoAvulso={() => setFormAvulso(diaSel)}
+          onNovaExtra={() => setFormExtra(diaSel)}
           onMudou={aoMudar}
         />
+      )}
+
+      {formExtra && (
+        <ExtraForm dataInicial={formExtra} onFechar={() => setFormExtra(null)} onConcluido={aoMudar} />
       )}
 
       {formAvulso && (
@@ -405,6 +419,7 @@ function PainelDia({
   onFechar,
   onBloquear,
   onNovoAvulso,
+  onNovaExtra,
   onMudou,
 }: {
   data: string;
@@ -414,6 +429,7 @@ function PainelDia({
   onFechar: () => void;
   onBloquear: () => void;
   onNovoAvulso: () => void;
+  onNovaExtra: () => void;
   onMudou: () => void;
 }) {
   const passado = data < hoje;
@@ -496,6 +512,12 @@ function PainelDia({
             >
               + Novo avulso neste dia
             </button>
+            <button
+              onClick={onNovaExtra}
+              className="h-11 rounded-xl border border-[#6B4FD1] text-[#4B34A8] text-sm font-semibold"
+            >
+              + Data extra para cliente fixo
+            </button>
             {!bloqueios.some((b) => b.periodo === "dia") && (
               <button
                 onClick={onBloquear}
@@ -559,6 +581,30 @@ function VisitaCard({ v, passado, onMudou }: { v: Visita; passado: boolean; onMu
         orcamentoId: v.orcamentoId, acao: "remarcar", data: novaData, hora: novaHora, forcar,
       });
     }
+  }
+
+  // cliente pediu outro horário pelo link: a dona aceita com um toque
+  async function aceitarPedido() {
+    if (!v.pedido?.data || !v.pedido.hora) return;
+    setProcessando(true);
+    setErro(null);
+    setConflito(false);
+    const r = await chamarApi("/api/agendamentos/acao", {
+      id: v.id, acao: "remarcar", data: v.pedido.data, hora: v.pedido.hora,
+    });
+    setProcessando(false);
+    if (!r.ok) {
+      if (r.json?.conflito) {
+        setModo("remarcar");
+        setNovaData(v.pedido.data);
+        setNovaHora(v.pedido.hora);
+        setConflito(true);
+      }
+      setErro(r.json?.error || "Não consegui remarcar. Tente de novo.");
+      return;
+    }
+    setModo(null);
+    onMudou();
   }
 
   function cancelar() {
@@ -644,13 +690,24 @@ function VisitaCard({ v, passado, onMudou }: { v: Visita; passado: boolean; onMu
 
       {podeAgir && modo === null && (
         <div className="flex flex-wrap gap-2 pt-1">
+          {fixo && v.confirmacao === "remarcar" && v.pedido?.data && v.pedido.hora && (
+            <button
+              disabled={processando}
+              onClick={aceitarPedido}
+              className={`${btn} bg-[#6B4FD1] text-white border-[#6B4FD1] disabled:opacity-50`}
+            >
+              {processando
+                ? "Remarcando…"
+                : `Aceitar: ${DIA_CURTO[diaSemana(v.pedido.data)]} ${formatarDataCurta(v.pedido.data)} · ${minParaHora12(hhmmParaMin(v.pedido.hora))}`}
+            </button>
+          )}
           {fixo && v.confirmacao !== "confirmada" && (
             <button
               disabled={processando}
               onClick={() => executar("/api/agendamentos/acao", { id: v.id, acao: "confirmou" })}
               className={`${btn} bg-[#17695F] text-white border-[#17695F] disabled:opacity-50`}
             >
-              Confirmou
+              {v.confirmacao === "remarcar" ? "Manter horário atual" : "Confirmou"}
             </button>
           )}
           <button onClick={() => abrir("remarcar")} className={`${btn} bg-white text-[#4B34A8] border-[#6B4FD1]`}>

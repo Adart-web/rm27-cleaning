@@ -361,7 +361,7 @@ export default function AgendaPage() {
         />
       )}
 
-      <Resumo />
+      <Resumo versao={versao} />
     </div>
   );
 }
@@ -634,6 +634,7 @@ function BloqueioForm({
   const [ate, setAte] = useState(inicial.data);
   const [periodo, setPeriodo] = useState<PeriodoBloqueio>(inicial.periodo);
   const [motivo, setMotivo] = useState("");
+  const [diasSel, setDiasSel] = useState<number[]>([]); // vazio = todos os dias do intervalo
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [conflitos, setConflitos] = useState<string[] | null>(null);
@@ -658,7 +659,7 @@ function BloqueioForm({
         "Content-Type": "application/json",
         Authorization: `Bearer ${sess.session?.access_token ?? ""}`,
       },
-      body: JSON.stringify({ dataInicio: de, dataFim: ate, periodo, motivo, confirmar }),
+      body: JSON.stringify({ dataInicio: de, dataFim: ate, periodo, motivo, confirmar, diasSemana: diasSel }),
     });
     const j = await res.json().catch(() => ({}));
     setEnviando(false);
@@ -676,6 +677,27 @@ function BloqueioForm({
   }
 
   const campo = "h-11 rounded-xl border border-[#E6EAF2] px-3 bg-white w-full";
+
+  // atalhos de intervalo
+  function semanaInteira() {
+    // segunda a sábado da semana de "de" (se cair no domingo, vale a semana seguinte)
+    const base = diaSemana(de) === 0 ? addDias(de, 1) : de;
+    const seg = addDias(base, 1 - diaSemana(base));
+    const hojeStr = hojeOrlando();
+    setDe(seg < hojeStr ? hojeStr : seg);
+    setAte(addDias(seg, 5));
+    setDiasSel([]);
+  }
+  function mesInteiro() {
+    const [y, m] = de.split("-").map(Number);
+    const primeiro = `${String(y)}-${String(m).padStart(2, "0")}-01`;
+    const ultimo = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    setDe(primeiro < hojeOrlando() ? hojeOrlando() : primeiro);
+    setAte(ultimo);
+  }
+  function alternarDia(n: number) {
+    setDiasSel((prev) => (prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]));
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center p-0 md:p-4">
@@ -737,6 +759,36 @@ function BloqueioForm({
                 <input type="date" value={ate} min={de} onChange={(e) => setAte(e.target.value)} className={campo} />
               </label>
             </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={semanaInteira} className="h-9 px-3 rounded-full border border-[#E6EAF2] text-xs font-semibold">
+                Semana inteira
+              </button>
+              <button type="button" onClick={mesInteiro} className="h-9 px-3 rounded-full border border-[#E6EAF2] text-xs font-semibold">
+                Mês inteiro
+              </button>
+            </div>
+            <div className="flex flex-col gap-1 text-sm">
+              Só nestes dias da semana
+              <div className="flex gap-1.5">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => alternarDia(n)}
+                    className={`flex-1 h-10 rounded-lg border text-xs font-semibold ${
+                      diasSel.includes(n) ? "bg-[#6B4FD1] text-white border-[#6B4FD1]" : "bg-white border-[#E6EAF2]"
+                    }`}
+                  >
+                    {DIA_CURTO[n]}
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs text-[#5B6573]">
+                {diasSel.length === 0
+                  ? "Nenhum marcado = todos os dias do intervalo."
+                  : "Ex.: marque Seg e Ter e use “Mês inteiro” para bloquear toda segunda e terça."}
+              </span>
+            </div>
             <label className="flex flex-col gap-1 text-sm">
               Período
               <select value={periodo} onChange={(e) => setPeriodo(e.target.value as PeriodoBloqueio)} className={campo}>
@@ -757,7 +809,7 @@ function BloqueioForm({
             >
               {enviando ? "Bloqueando…" : "Bloquear"}
             </button>
-            <p className="text-xs text-[#5B6573]">Domingos e datas passadas são ignorados. Visitas que já existem não são apagadas.</p>
+            <p className="text-xs text-[#5B6573]">Domingos e datas passadas são ignorados (até 62 dias de uma vez). Visitas que já existem não são apagadas. Para liberar, abra o dia e toque em “Liberar”.</p>
           </>
         )}
       </div>
@@ -765,9 +817,8 @@ function BloqueioForm({
   );
 }
 
-// ---------- resumo (já existia) ----------
+// ---------- resumo ----------
 
-type Orc = { id: string; status: string; mensagem: string };
 type Ag = {
   data_hora: string;
   status: string;
@@ -775,54 +826,70 @@ type Ag = {
   cliente_fixo_id: string | null;
 };
 
-function Resumo() {
-  const [orcs, setOrcs] = useState<Orc[]>([]);
-  const [ags, setAgs] = useState<Ag[]>([]);
-  const [valorFixo, setValorFixo] = useState<Record<string, number>>({});
+function Resumo({ versao }: { versao: number }) {
+  const [pendentes, setPendentes] = useState(0);
+  const [semana, setSemana] = useState(0);
+  const [receitaMes, setReceitaMes] = useState(0);
 
   const carregar = useCallback(async () => {
-    const [o, a, f] = await Promise.all([
-      supabase.from("orcamentos").select("id, status, mensagem"),
-      supabase.from("agendamentos").select("data_hora, status, orcamento_id, cliente_fixo_id"),
-      supabase.from("clientes_fixos").select("id, valor"),
+    // mês e "agora" no horário de Orlando (não no do aparelho)
+    const hoje = hojeOrlando();
+    const mes = hoje.slice(0, 7);
+    const [y, m] = mes.split("-").map(Number);
+    const proximoMes = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+    const inicioMes = orlandoToDate(`${mes}-01`, "00:00");
+    const fimMes = orlandoToDate(proximoMes, "00:00");
+    const agora = new Date();
+    const em7dias = new Date(agora.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const ate = fimMes > em7dias ? fimMes : em7dias;
+
+    const [pend, a] = await Promise.all([
+      supabase.from("orcamentos").select("id", { count: "exact", head: true }).eq("status", "pendente"),
+      supabase
+        .from("agendamentos")
+        .select("data_hora, status, orcamento_id, cliente_fixo_id")
+        .in("status", ["confirmado", "concluido"])
+        .gte("data_hora", inicioMes.toISOString())
+        .lt("data_hora", ate.toISOString()),
     ]);
-    if (o.data) setOrcs(o.data as Orc[]);
-    if (a.data) setAgs(a.data as Ag[]);
-    if (f.data) {
-      const mapa: Record<string, number> = {};
-      for (const c of f.data as { id: string; valor: number | null }[]) mapa[c.id] = Number(c.valor) || 0;
-      setValorFixo(mapa);
+    setPendentes(pend.count ?? 0);
+    if (a.error || !a.data) return;
+    const ags = a.data as Ag[];
+
+    setSemana(
+      ags.filter((x) => {
+        const d = new Date(x.data_hora);
+        return x.status === "confirmado" && d >= agora && d <= em7dias;
+      }).length
+    );
+
+    // Receita do mês = visitas do mês (não canceladas): fixas pelo valor do cliente, avulsas pelo orçamento
+    const doMes = ags.filter((x) => {
+      const d = new Date(x.data_hora);
+      return d >= inicioMes && d < fimMes;
+    });
+    const fixoIds = [...new Set(doMes.map((x) => x.cliente_fixo_id).filter((x): x is string => Boolean(x)))];
+    const orcIds = [...new Set(doMes.map((x) => x.orcamento_id).filter((x): x is string => Boolean(x)))];
+    const [fx, oc] = await Promise.all([
+      fixoIds.length ? supabase.from("clientes_fixos").select("id, valor").in("id", fixoIds) : Promise.resolve({ data: [] }),
+      orcIds.length ? supabase.from("orcamentos").select("id, mensagem").in("id", orcIds) : Promise.resolve({ data: [] }),
+    ]);
+    const valorFixo = new Map(((fx.data ?? []) as { id: string; valor: number | null }[]).map((c) => [c.id, Number(c.valor) || 0]));
+    const valorAvulso = new Map(((oc.data ?? []) as { id: string; mensagem: string }[]).map((o) => [o.id, extrairValor(o.mensagem)]));
+    let total = 0;
+    for (const x of doMes) {
+      if (x.cliente_fixo_id) total += valorFixo.get(x.cliente_fixo_id) ?? 0;
+      else if (x.orcamento_id) total += valorAvulso.get(x.orcamento_id) ?? 0;
     }
+    setReceitaMes(total);
   }, []);
 
+  // recarrega ao abrir e sempre que algo muda na agenda (remarcar, cancelar, adicionar…)
   useEffect(() => {
     carregar();
-  }, [carregar]);
+  }, [carregar, versao]);
 
   useAtualizacaoAuto(carregar, 30000);
-
-  const agora = new Date();
-  const em7dias = new Date(agora.getTime() + 7 * 24 * 60 * 60 * 1000);
-
-  const pendentes = orcs.filter((o) => o.status === "pendente").length;
-  const semana = ags.filter((a) => {
-    const d = new Date(a.data_hora);
-    return d >= agora && d <= em7dias && a.status === "confirmado";
-  }).length;
-
-  // Receita do mês = visitas do mês (não canceladas): avulsas pelo valor do orçamento, fixas pelo valor do cliente
-  const valorAvulso: Record<string, number> = {};
-  for (const o of orcs) valorAvulso[o.id] = extrairValor(o.mensagem);
-  let receitaAvulso = 0;
-  let receitaFixo = 0;
-  for (const a of ags) {
-    if (a.status !== "confirmado" && a.status !== "concluido") continue;
-    const d = new Date(a.data_hora);
-    if (d.getMonth() !== agora.getMonth() || d.getFullYear() !== agora.getFullYear()) continue;
-    if (a.cliente_fixo_id) receitaFixo += valorFixo[a.cliente_fixo_id] ?? 0;
-    else if (a.orcamento_id) receitaAvulso += valorAvulso[a.orcamento_id] ?? 0;
-  }
-  const receitaMes = receitaAvulso + receitaFixo;
 
   const card = "bg-white border border-[#E6EAF2] rounded-2xl p-5 flex flex-col gap-1";
   const num = "font-[family-name:var(--font-fraunces)] text-3xl";
@@ -838,7 +905,7 @@ function Resumo() {
         <span className={`${num} text-[#3B82D6]`}>{semana}</span>
       </div>
       <div className={`${card} col-span-2 md:col-span-1`}>
-        <span className="text-xs text-[#5B6573] font-medium">Receita (mês)</span>
+        <span className="text-xs text-[#5B6573] font-medium">Receita (mês atual)</span>
         <span className={`${num} text-[#17695F]`}>${receitaMes.toFixed(0)}</span>
       </div>
     </div>

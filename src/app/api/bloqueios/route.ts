@@ -9,7 +9,7 @@ export const maxDuration = 60;
 
 const PERIODOS: PeriodoBloqueio[] = ["dia", "manha", "tarde"];
 const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_DIAS = 31;
+const MAX_DIAS = 62;
 
 async function autenticar(request: NextRequest): Promise<boolean> {
   const token = request.headers.get("authorization")?.replace("Bearer ", "");
@@ -34,6 +34,11 @@ export async function POST(request: NextRequest) {
     const periodo = body.periodo as PeriodoBloqueio;
     const motivo = String(body.motivo ?? "").trim().slice(0, 120);
     const confirmar = Boolean(body.confirmar);
+    // dias da semana escolhidos (0 = domingo ... 6 = sábado). Vazio/ausente = todos
+    const filtroDias: number[] = Array.isArray(body.diasSemana)
+      ? (body.diasSemana as unknown[]).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
+      : [];
+    const vale = (data: string) => filtroDias.length === 0 || filtroDias.includes(diaSemana(data));
 
     if (!DATA_RE.test(dataInicio) || !DATA_RE.test(dataFim)) {
       return NextResponse.json({ error: "Datas inválidas" }, { status: 400 });
@@ -62,7 +67,7 @@ export async function POST(request: NextRequest) {
     const conflitos: string[] = [];
     for (let i = 0; i < total; i++) {
       const data = addDias(dataInicio, i);
-      if (data < hoje || diaSemana(data) === 0) continue;
+      if (data < hoje || diaSemana(data) === 0 || !vale(data)) continue;
       const ini = orlandoToDate(data, minParaHHMM(faixa.ini));
       const fi = orlandoToDate(data, minParaHHMM(faixa.fim));
       const { count } = await supabaseAdmin
@@ -87,6 +92,7 @@ export async function POST(request: NextRequest) {
       const data = addDias(dataInicio, i);
       const rotulo = formatarDataCurta(data);
 
+      if (!vale(data)) continue; // dia da semana não escolhido: nem entra na conta
       if (data < hoje) {
         resumo.ignorados.push(`${rotulo}: data passada`);
         continue;
