@@ -6,7 +6,13 @@ import { partesOrlando, minParaHHMM } from "@/lib/agenda";
 import { enfileirarMensagem } from "@/lib/mensagens";
 import { idiomaDe, textoLembrete } from "@/lib/mensagensTextos";
 import { diaSemana } from "@/lib/clientes";
-import { gerarConfirmacoes, inicioProximaSemana } from "@/lib/confirmacoes";
+import {
+  ehDiaDaConfirmacaoMensal,
+  gerarConfirmacoes,
+  gerarConfirmacoesMensais,
+  inicioProximaSemana,
+  proximoMes,
+} from "@/lib/confirmacoes";
 import { enviarPush } from "@/lib/push";
 
 // Roda de manhã: coloca na fila do painel o lembrete das visitas de amanhã (clientes avulsos).
@@ -27,6 +33,17 @@ export async function GET(request: NextRequest) {
       confirmacoes = await gerarConfirmacoes(inicioProximaSemana());
     } catch (e: unknown) {
       confirmacoes = { erro: e instanceof Error ? e.message : "erro" };
+    }
+  }
+
+  // Dia 30 (em fevereiro, o último dia): confirmação do mês seguinte inteiro.
+  // Independente das semanais: as mensagens de quarta/sábado continuam normalmente.
+  let confirmacoesMes = null;
+  if (ehDiaDaConfirmacaoMensal()) {
+    try {
+      confirmacoesMes = await gerarConfirmacoesMensais(proximoMes());
+    } catch (e: unknown) {
+      confirmacoesMes = { erro: e instanceof Error ? e.message : "erro" };
     }
   }
 
@@ -99,5 +116,5 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  return NextResponse.json({ success: true, total: resultados.length, resultados, confirmacoes, push });
+  return NextResponse.json({ success: true, total: resultados.length, resultados, confirmacoes, confirmacoesMes, push });
 }

@@ -34,6 +34,7 @@ const TIPO_COR: Record<TipoMensagem, string> = {
   pagamento: "bg-[#E6F8F6] text-[#17695F]",
   lembrete: "bg-[#FFF4DC] text-[#5C3B00]",
   confirmacao_sabado: "bg-[#F5EFFF] text-[#4B34A8]",
+  confirmacao_mensal: "bg-[#EDE7FB] text-[#4B34A8]",
   remarcacao: "bg-[#E8F1FE] text-[#1F4F95]",
   cancelamento: "bg-[#FDE8E8] text-[#8A1F1F]",
 };
@@ -415,11 +416,11 @@ function ConfirmacoesSemana({ onMudou }: { onMudou: () => void }) {
     return { ok: res.ok, json };
   }
 
-  async function gerar() {
+  async function gerar(mensal = false) {
     setGerando(true);
     setErro("");
     setAviso("");
-    const { ok, json } = await chamar("/api/confirmacoes/gerar");
+    const { ok, json } = await chamar("/api/confirmacoes/gerar", mensal ? { mensal: true } : undefined);
     setGerando(false);
     if (!ok) {
       setErro((json.error as string) || "Não consegui gerar as mensagens.");
@@ -429,7 +430,9 @@ function ConfirmacoesSemana({ onMudou }: { onMudou: () => void }) {
     setAviso(
       r.mensagens > 0
         ? `${r.mensagens} ${r.mensagens === 1 ? "mensagem colocada" : "mensagens colocadas"} na fila (aba Para enviar).`
-        : "Nenhuma mensagem nova: ou já estão na fila, ou não há visitas fixas nessa semana."
+        : mensal
+          ? "Nenhuma mensagem nova: ou já estão na fila, ou não há visitas fixas no mês que vem."
+          : "Nenhuma mensagem nova: ou já estão na fila, ou não há visitas fixas nessa semana."
     );
     carregar();
     onMudou();
@@ -547,15 +550,25 @@ function ConfirmacoesSemana({ onMudou }: { onMudou: () => void }) {
             {ativas.length > 0 && ` ${confirmadas} de ${ativas.length} confirmadas.`}
           </span>
         </div>
-        <button
-          onClick={gerar}
-          disabled={gerando}
-          className="self-start min-h-[44px] px-5 rounded-full border border-[#6B4FD1] bg-white text-[#4B34A8] text-sm font-semibold disabled:opacity-50"
-        >
-          {gerando ? "Gerando..." : "Gerar mensagens de confirmação"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => gerar()}
+            disabled={gerando}
+            className="min-h-[44px] px-5 rounded-full border border-[#6B4FD1] bg-white text-[#4B34A8] text-sm font-semibold disabled:opacity-50"
+          >
+            {gerando ? "Gerando..." : "Gerar confirmação da semana"}
+          </button>
+          <button
+            onClick={() => gerar(true)}
+            disabled={gerando}
+            className="min-h-[44px] px-5 rounded-full border border-[#E6EAF2] bg-white text-[#233041] text-sm font-semibold disabled:opacity-50"
+          >
+            Gerar confirmação do mês que vem
+          </button>
+        </div>
         <span className="text-xs text-[#5B6573]">
-          Isso acontece sozinho todo sábado de manhã. Use o botão se quiser adiantar ou se alguma visita for criada depois.
+          A da semana é gerada sozinha toda quarta (e sábado, se faltar alguma). A do mês seguinte é gerada sozinha no dia 30
+          (em fevereiro, no último dia). Use os botões para adiantar ou se alguma visita for criada depois.
         </span>
       </div>
 

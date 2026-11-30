@@ -6,6 +6,7 @@ export type TipoMensagem =
   | "pagamento"
   | "lembrete"
   | "confirmacao_sabado"
+  | "confirmacao_mensal"
   | "remarcacao"
   | "cancelamento";
 export type Idioma = "en" | "pt";
@@ -15,6 +16,7 @@ export const TIPO_LABEL: Record<TipoMensagem, string> = {
   pagamento: "Pagamento confirmado",
   lembrete: "Lembrete",
   confirmacao_sabado: "Confirmação de sábado",
+  confirmacao_mensal: "Confirmação do mês",
   remarcacao: "Visita remarcada",
   cancelamento: "Visita cancelada",
 };
@@ -166,6 +168,34 @@ Responda SIM para confirmar ou NÃO se precisar pular essa semana. Se não tiver
 ${linhas}
 
 Please reply YES to confirm or NO if you need to skip this week. If we don't hear from you by Sunday 8 PM, the spot may be offered to another client. Thank you!`;
+}
+
+// Confirmação mensal: todas as visitas do mês seguinte, cada uma com seu link
+export function textoConfirmacaoMensal(p: {
+  nome: string;
+  mesNome: string; // ex.: "dezembro" / "December"
+  visitas: { data: string; hora: string; link: string }[];
+  idioma: Idioma;
+}): string {
+  const pt = p.idioma === "pt";
+  const linhas = p.visitas
+    .map((v) => {
+      const quando = `${dataExtenso(v.data, p.idioma)} ${pt ? "às" : "at"} ${formatHora12(v.hora)}`;
+      return `- ${quando}\n  ${v.link}`;
+    })
+    .join("\n");
+  if (pt) {
+    return `Oi ${p.nome}! Aqui é a RM27 Cleaning. Suas faxinas de ${p.mesNome}:
+
+${linhas}
+
+Em cada link você confirma, cancela ou pede outro horário. Responda o quanto antes para organizarmos a agenda. Obrigada!`;
+  }
+  return `Hi ${p.nome}! This is RM27 Cleaning. Your cleanings in ${p.mesNome}:
+
+${linhas}
+
+Use each link to confirm, cancel or ask for another time. Please reply as soon as you can so we can plan the schedule. Thank you!`;
 }
 
 // Visita avulsa remarcada pela RM27

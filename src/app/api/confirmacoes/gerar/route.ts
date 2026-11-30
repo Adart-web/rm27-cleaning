@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { exigirAdmin } from "@/lib/authAdmin";
-import { gerarConfirmacoes, inicioProximaSemana } from "@/lib/confirmacoes";
+import { gerarConfirmacoes, gerarConfirmacoesMensais, inicioProximaSemana, proximoMes } from "@/lib/confirmacoes";
 
 export const maxDuration = 60;
 
@@ -9,6 +9,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
+    const corpo = (await request.json().catch(() => ({}))) as { mensal?: boolean };
+    if (corpo.mensal) {
+      const resumo = await gerarConfirmacoesMensais(proximoMes());
+      return NextResponse.json({ success: true, resumo });
+    }
     const resumo = await gerarConfirmacoes(inicioProximaSemana());
     return NextResponse.json({ success: true, resumo });
   } catch (e: unknown) {
