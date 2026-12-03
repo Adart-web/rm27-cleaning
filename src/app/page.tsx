@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import Header from "@/components/site/Header";
 import Reveal from "@/components/site/Reveal";
+import GoogleReviews from "@/components/site/GoogleReviews";
 
 const SERVICOS = [
   {
@@ -212,18 +213,8 @@ export default function Home() {
 
       {/* Reviews */}
       <section id="reviews" className="px-8 md:px-24 py-24 flex flex-col items-center gap-6 text-center">
-        <Reveal className="flex flex-col items-center gap-6">
-          <h2 className="font-[family-name:var(--font-fraunces)] font-medium text-3xl md:text-4xl text-[#233041]">Client reviews</h2>
-          <div className="flex gap-1 text-[#F39BC5]" aria-hidden="true">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <svg key={i} width="28" height="28" viewBox="0 0 24 24" fill="currentColor" opacity="0.35">
-                <path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21.1 7 14.2 2 9.3l6.9-1L12 2z" />
-              </svg>
-            ))}
-          </div>
-          <p className="text-base text-[#6B7480] max-w-md">
-            We&apos;re just getting started. Reviews from our first clients will show up here soon.
-          </p>
+        <Reveal className="flex flex-col items-center gap-6 w-full">
+          <GoogleReviews />
         </Reveal>
       </section>
 
