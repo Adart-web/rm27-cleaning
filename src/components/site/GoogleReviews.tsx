@@ -10,6 +10,18 @@ const LINK_AVALIAR = "https://g.page/r/Cbfcj0XutDKBEAI/review";
 // Para incluir uma nova: copie do Google, com nome, estrelas e texto exatamente como estão.
 const AVALIACOES_MANUAIS: { nome: string; nota: number; texto: string }[] = [
   {
+    nome: "Fábio Geromel",
+    nota: 5,
+    texto:
+      "Mariana has been helping us for over a year. She is extremely reliable, honest, and professional. She is always punctual, and does a good job!\n\nWe feel completely comfortable having her in our home. I highly recommend her to anyone looking for someone dependable, honest, and professional!",
+  },
+  {
+    nome: "Michelle",
+    nota: 5,
+    texto:
+      "I highly recommend Mariana from RM27 Cleaning! She does an absolutely wonderful job and takes great pride in her work. She is extremely thorough, detail-oriented, reliable, and trustworthy. You can truly see the care and dedication she puts into everything she does. My home always looks and feels amazing after her cleaning. It is such a blessing to have someone I can completely trust in my home. I am very happy with her services and would recommend her without hesitation to anyone looking for exceptional cleaning services. Thank you, Mariana, for your hard work and dedication!",
+  },
+  {
     nome: "Roberta Zandonadi Machado Melo",
     nota: 5,
     texto:
