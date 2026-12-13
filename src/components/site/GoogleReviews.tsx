@@ -3,12 +3,22 @@
 // Precisa de GOOGLE_PLACES_API_KEY e GOOGLE_PLACE_ID na Vercel. Sem elas (ou se der erro),
 // mostra só o convite para avaliar, sem quebrar o site.
 
+import ReviewsCarousel, { type ItemAvaliacao } from "./ReviewsCarousel";
+
 const LINK_AVALIAR = "https://g.page/r/Cbfcj0XutDKBEAI/review";
 
 // Avaliações reais copiadas do Google, sem alterar o texto. Usadas enquanto a integração
 // automática (GOOGLE_PLACES_API_KEY + GOOGLE_PLACE_ID) não estiver ligada.
 // Para incluir uma nova: copie do Google, com nome, estrelas e texto exatamente como estão.
-const AVALIACOES_MANUAIS: { nome: string; nota: number; texto: string }[] = [
+// Avaliação só com estrelas (sem comentário): deixe o texto de fora. Ela conta na nota e no total.
+const AVALIACOES_MANUAIS: { nome: string; nota: number; texto?: string }[] = [
+  // com comentário primeiro, só estrelas no fim
+  {
+    nome: "Cynthia Trautz",
+    nota: 5,
+    texto:
+      "We have used this service for more than 2 years now. The work is very good. She is thorough and our home always smells so great when she leaves!!! She offers some nice touches with hanging towels. I strongly recommend.",
+  },
   {
     nome: "Fábio Geromel",
     nota: 5,
@@ -32,6 +42,14 @@ const AVALIACOES_MANUAIS: { nome: string; nota: number; texto: string }[] = [
     nota: 5,
     texto:
       "Amazing cleaning service! She is professional, reliable, thorough, and pays great attention to detail. Highly recommend her to anyone looking for a trustworthy, high-quality house cleaning service!",
+  },
+  {
+    nome: "Heather MacDougall",
+    nota: 5,
+  },
+  {
+    nome: "Lisa Boornazian",
+    nota: 5,
   },
 ];
 
@@ -111,12 +129,21 @@ export default async function GoogleReviews() {
           userRatingCount: AVALIACOES_MANUAIS.length,
           reviews: AVALIACOES_MANUAIS.map((a) => ({
             rating: a.nota,
-            text: { text: a.texto },
+            text: { text: a.texto ?? "" },
             authorAttribution: { displayName: a.nome },
           })),
         }
       : null;
-  const avaliacoes = (lugar?.reviews ?? []).filter((r) => (r.text?.text || r.originalText?.text)?.trim());
+  const itens: ItemAvaliacao[] = (lugar?.reviews ?? [])
+    .map((r) => ({
+      nome: r.authorAttribution?.displayName || "Google user",
+      nota: r.rating ?? 5,
+      texto: (r.text?.text || r.originalText?.text || "").trim(),
+      uri: r.authorAttribution?.uri,
+      quando: r.relativePublishTimeDescription,
+    }))
+    // com comentário primeiro; as só de estrelas vão para o fim
+    .sort((a, b) => Number(!!b.texto) - Number(!!a.texto));
   const temNota = typeof lugar?.rating === "number" && (lugar?.userRatingCount ?? 0) > 0;
 
   const botaoAvaliar = (
@@ -131,7 +158,7 @@ export default async function GoogleReviews() {
   );
 
   // ainda sem avaliações: convite simples
-  if (!temNota && avaliacoes.length === 0) {
+  if (!temNota && itens.length === 0) {
     return (
       <>
         <h2 className="font-[family-name:var(--font-fraunces)] font-medium text-3xl md:text-4xl text-[#233041]">Client reviews</h2>
@@ -165,33 +192,7 @@ export default async function GoogleReviews() {
         </div>
       )}
 
-      {avaliacoes.length > 0 && (
-        <div className="w-full max-w-5xl grid gap-4 md:grid-cols-2 lg:grid-cols-3 text-left">
-          {avaliacoes.slice(0, 5).map((r, i) => {
-            const nome = r.authorAttribution?.displayName || "Google user";
-            const texto = (r.text?.text || r.originalText?.text || "").trim();
-            return (
-              <figure key={i} className="bg-white border border-[#E6EAF2] rounded-2xl p-5 flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <Estrelas nota={r.rating ?? 5} />
-                  <span className="text-xs text-[#6B7480]">{r.relativePublishTimeDescription}</span>
-                </div>
-                <blockquote className="text-sm text-[#233041] leading-relaxed whitespace-pre-line">{texto}</blockquote>
-                <figcaption className="text-xs text-[#6B7480]">
-                  {r.authorAttribution?.uri ? (
-                    <a href={r.authorAttribution.uri} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#233041]">
-                      {nome}
-                    </a>
-                  ) : (
-                    <span className="font-semibold text-[#233041]">{nome}</span>
-                  )}{" "}
-                  · Google
-                </figcaption>
-              </figure>
-            );
-          })}
-        </div>
-      )}
+      {itens.length > 0 && <ReviewsCarousel itens={itens} />}
 
       <div className="flex flex-wrap items-center justify-center gap-3">
         {botaoAvaliar}
