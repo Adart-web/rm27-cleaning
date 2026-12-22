@@ -3,8 +3,9 @@ import Link from "next/link";
 import Header from "@/components/site/Header";
 import Reveal from "@/components/site/Reveal";
 import GoogleReviews from "@/components/site/GoogleReviews";
+import { CARPETE_ATIVO } from "@/lib/servicos";
 
-const SERVICOS = [
+const SERVICOS_BASE = [
   {
     title: "Standard Cleaning",
     desc: "Dusting, floors, kitchen and bathrooms — the essentials, done right.",
@@ -24,18 +25,24 @@ const SERVICOS = [
     position: "object-center",
   },
   {
-    title: "Carpet & Upholstery",
-    desc: "Carpets, rugs, sofas, chairs and mattresses — deep cleaned and refreshed.",
-    image: "/images/service-carpet.jpg",
-    position: "object-center",
-  },
-  {
     title: "Recurring Plans",
     desc: "Weekly, biweekly or monthly — set it once, we take it from there.",
     image: "/images/service-recurring.jpg",
     position: "object-center",
   },
 ];
+
+// Carpete e estofados: suspenso por enquanto (ver src/lib/servicos.ts)
+const SERVICO_CARPETE = {
+  title: "Carpet & Upholstery",
+  desc: "Carpets, rugs, sofas, chairs and mattresses — deep cleaned and refreshed.",
+  image: "/images/service-carpet.jpg",
+  position: "object-center",
+};
+
+const SERVICOS = CARPETE_ATIVO
+  ? [...SERVICOS_BASE.slice(0, 3), SERVICO_CARPETE, ...SERVICOS_BASE.slice(3)]
+  : SERVICOS_BASE;
 
 const iconProps = {
   width: 28,
@@ -131,7 +138,7 @@ export default function Home() {
         <div className="relative h-[360px] w-full rounded-3xl overflow-hidden card-hover">
           <Image
             src="/images/about.jpg"
-            alt="RM27 Cleaning team cleaning upholstery"
+            alt="RM27 Cleaning team at work"
             fill
             className="object-cover"
           />
@@ -153,12 +160,16 @@ export default function Home() {
           <h2 className="font-[family-name:var(--font-fraunces)] font-medium text-3xl md:text-4xl text-[#233041] mt-3 mb-3">Services built around your home</h2>
           <p className="text-base text-[#6B7480]">Pick a one-time clean or set up a plan that keeps your home consistently spotless.</p>
         </Reveal>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
+        <div
+          className={`grid grid-cols-1 sm:grid-cols-2 gap-6 ${
+            SERVICOS.length >= 5 ? "lg:grid-cols-3 xl:grid-cols-5" : "xl:grid-cols-4"
+          }`}
+        >
           {SERVICOS.map((s, i) => (
             <Reveal
               key={s.title}
               delay={i * 90}
-              className={i === SERVICOS.length - 1 ? "sm:col-span-2 lg:col-span-1" : ""}
+              className={SERVICOS.length >= 5 && i === SERVICOS.length - 1 ? "sm:col-span-2 lg:col-span-1" : ""}
             >
             <div className="card-hover h-full bg-white border border-[#E6EAF2] rounded-2xl overflow-hidden flex flex-col">
               <div className="relative h-32">

@@ -8,6 +8,7 @@ import {
   type CarpetInput,
 } from "@/lib/pricing";
 import { supabase } from "@/lib/supabase";
+import { CARPETE_ATIVO } from "@/lib/servicos";
 
 function parseNum(v: string): number {
   const n = Number(v);
@@ -267,7 +268,9 @@ export default function OrcamentoPage() {
               { v: "deep", label: "Deep Cleaning" },
               { v: "move_in_out", label: "Move In / Move Out" },
               { v: "carpet_upholstery", label: "Carpet & Upholstery Cleaning" },
-            ].map((opt) => (
+            ]
+              .filter((opt) => CARPETE_ATIVO || opt.v !== "carpet_upholstery")
+              .map((opt) => (
               <button
                 key={opt.v}
                 onClick={() => setTipoServico(opt.v as TipoServico)}
